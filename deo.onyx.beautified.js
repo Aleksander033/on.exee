@@ -6749,24 +6749,54 @@ var _0x33c02e = _0x400f;
                     return _0x137ffd()(_0x37d395, [{
                         'key': 'displayTurnstile',
                         'value': function (_0xba7045, _0x1aea49) {
-                            var _0x40e726 = _0x400f,
-                                _0xb868d6 = this;
-                            _0xb868d6['tab'] = _0x1aea49;
-                            const _0x1b9bf5 = document['getElementById'](_0x40e726(0x7ce));
-                            if (_0x1b9bf5 && typeof turnstile !== 'undefined') {
-                                this[_0x40e726(0x3ef)] && turnstile['reset'](this[_0x40e726(0x3ef)]);
-                                this[_0x40e726(0x619)][_0x40e726(0x318)](), this[_0x40e726(0x5a6)];
-                                if (!this[_0x40e726(0x5a6)]) {
-                                    var _0xc1bb1b = {
-                                        'sitekey': this[_0x40e726(0x90a)],
-                                        'callback': function (_0x598234) {
-                                            var _0x4e8b8b = _0x40e726;
-                                            _0x446f71[_0x4e8b8b(0x4bc)](0x2, _0x598234, _0xb868d6[_0x4e8b8b(0x855)]), _0xb868d6[_0x4e8b8b(0x619)][_0x4e8b8b(0x530)]();
-                                        }
+                            /* ONYX-FIX (captcha): same flow as the official Senpa client.
+                               - a fresh Turnstile widget for every request (never a reused token),
+                               - action 'game-connect' and captcha version 1 (ONYX sent version 2),
+                               - one request at a time, and each token goes to the tab that asked. */
+                            var self = this;
+                            var tab = _0x1aea49;
+                            self.__queue = self.__queue || [];
+                            if (!self.__queue.some(function (q) { return q.tab === tab; }) && self.__current !== tab) self.__queue.push({ tab: tab, at: Date.now() });
+                            if (self.__busy) return;
+                            var SITEKEY = '0x4AAAAAAACWFDYFT_opGqX8';
+                            var next = function () {
+                                var job = self.__queue.shift();
+                                if (!job) { self.__busy = false; self.__current = null; try { self.container.hide(); } catch (e) {} return; }
+                                self.__busy = true; self.__current = job.tab;
+                                var waited = 0;
+                                var go = function () {
+                                    var host = document.getElementById('verifyUser');
+                                    if (!host || typeof turnstile === 'undefined' || !turnstile.render) {
+                                        if ((waited += 200) > 10000) { console.warn('[ONYX-FIX] Turnstile not available'); next(); return; }
+                                        setTimeout(go, 200); return;
+                                    }
+                                    try { if (self.v2widget != null) turnstile.remove(self.v2widget); } catch (e) {}
+                                    self.v2widget = null; host.innerHTML = '';
+                                    var slot = document.createElement('div'); host.appendChild(slot);
+                                    try { self.container.show(); } catch (e) {}
+                                    var finished = false;
+                                    var finish = function (token) {
+                                        if (finished) return; finished = true;
+                                        try { if (self.v2widget != null) turnstile.remove(self.v2widget); } catch (e) {}
+                                        self.v2widget = null; host.innerHTML = '';
+                                        if (token) { console.log('[ONYX-FIX] captcha solved -> tab ' + job.tab); _0x446f71['captcha'](0x1, token, job.tab); }
+                                        self.__current = null;
+                                        next();
                                     };
-                                    this[_0x40e726(0x3ef)] = turnstile[_0x40e726(0x1d3)](_0x1b9bf5, _0xc1bb1b), this[_0x40e726(0x5a6)] = !0x0;
-                                }
-                            }
+                                    try {
+                                        self.v2widget = turnstile.render(slot, {
+                                            'sitekey': SITEKEY, 'action': 'game-connect', 'theme': 'dark', 'retry': 'never',
+                                            'callback': function (t) { finish(t); },
+                                            'expired-callback': function () { try { turnstile.reset(self.v2widget); } catch (e) {} },
+                                            'timeout-callback': function () { try { turnstile.reset(self.v2widget); } catch (e) {} },
+                                            'error-callback': function (e) { console.warn('[ONYX-FIX] Turnstile error', e); finish(null); return true; }
+                                        });
+                                        self.inited = true;
+                                    } catch (e) { console.warn('[ONYX-FIX] Turnstile render failed', e); finish(null); }
+                                };
+                                go();
+                            };
+                            next();
                         }
                     }]), _0x37d395;
                 }())(),
